@@ -105,6 +105,9 @@ static NSString *const DKKeyBottomBar           = @"DYKillerBottomBar";
 
 // 底栏样式（单选，整数）：0 默认 / 1 单图标 / 2 图标+文字，作用于首页、朋友或商城、消息、我。
 static NSString *const DKKeyTabBarStyle = @"DYKillerTabBarStyle";
+// 隐藏底栏朋友头像（BOOL）：开启后底栏「朋友」不再显示好友圆形头像，恢复默认朋友图标；
+// 关闭为抖音原样。仅作用于 tabID 为 homepage_familiar 的底栏按钮。
+static NSString *const DKKeyHideFriendTabAvatar = @"DYKillerHideFriendTabAvatar";
 // 拍摄按钮（单选，整数）：0 默认 / 1 新图标 / 2 新双色图标 / 3 自定义图片（图片本体存文件，由 DKKeyPlusIcon 标识）。
 static NSString *const DKKeyPlusStyle   = @"DYKillerPlusStyle";
 // 底栏文字：每项一个字符串键，前缀 + 抖音 tabID；未设置即抖音默认文字。

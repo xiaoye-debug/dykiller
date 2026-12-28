@@ -25,6 +25,9 @@ extern "C" {
 /// 底栏样式；越界按默认。
 DKTabBarStyle DKTabBarCurrentStyle(void);
 
+/// 是否隐藏底栏「朋友」的好友头像（开关，未设置按关闭）。
+BOOL DKHideFriendTabAvatar(void);
+
 /// 拍摄按钮实际生效的样式：选了「自定义图片」但还没有图片时按默认。只在主线程调用。
 DKPlusStyle DKPlusCurrentStyle(void);
 

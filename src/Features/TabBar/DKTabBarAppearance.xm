@@ -25,6 +25,8 @@ static char kDKTitleOriginalKey;
 static char kDKTitleWrittenKey;
 static char kDKOverlayKey;
 static char kDKMaskKey;
+// 由本功能隐藏的好友头像视图在接管前的原 hidden 值；存在即表示由本功能隐藏。
+static char kDKFriendAvatarOriginalHiddenKey;
 
 static __weak AWENormalModeTabBar *gAppearanceBar = nil;
 
@@ -49,6 +51,67 @@ DKPlusStyle DKPlusCurrentStyle(void) {
     if (value < DKPlusStyleDefault || value > DKPlusStyleCustom) return DKPlusStyleDefault;
     if (value == DKPlusStyleCustom && !DKPlusIconCustom()) return DKPlusStyleDefault;
     return (DKPlusStyle)value;
+}
+
+BOOL DKHideFriendTabAvatar(void) {
+    return DKPrefBool(DKKeyHideFriendTabAvatar);
+}
+
+#pragma mark - 底栏朋友头像
+
+// 抖音在「朋友」tab 上用好友圆形头像替代默认图标与文字（见截图：
+// 第二位是一张圆形好友照片，无「朋友」文字）。该头像的视图类名在不同
+// 版本里不固定，故按特征认，不按类名死认：类名含 Avatar，或近似方形、
+// 边长 >= 24pt、带大圆角的照片图。只在 homepage_familiar 按钮上调用，
+// 误认范围仅限这一个按钮，且开启时本功能会在上方再画默认朋友图标，
+// 即使把原生图标一并藏住也不会留空白。
+static BOOL DKFriendAvatarViewLooksLikeAvatar(UIView *view) {
+    NSString *className = NSStringFromClass(view.class);
+    if ([className localizedCaseInsensitiveContainsString:@"Avatar"]) return YES;
+    if (![view isKindOfClass:UIImageView.class]) return NO;
+    UIImageView *imageView = (UIImageView *)view;
+    if (!imageView.image) return NO;
+    CGFloat width = CGRectGetWidth(view.bounds);
+    CGFloat height = CGRectGetHeight(view.bounds);
+    if (width < 24.0 || height < 24.0) return NO;
+    if (fabs(width - height) > 4.0) return NO;
+    // 圆形头像：圆角至少是边长 1/4，或父容器是圆角容器。
+    if (view.layer.cornerRadius >= width * 0.25) return YES;
+    if (view.superview && view.superview.layer.cornerRadius >= width * 0.25) return YES;
+    // 照片原图（非模板图）且边长 >= 28pt：原生朋友图标是模板线条图，不会走到这里。
+    if (imageView.image.renderingMode == UIImageRenderingModeAlwaysOriginal && width >= 28.0) return YES;
+    return NO;
+}
+
+// 递归藏 / 还原按钮子树里的好友头像视图。自己的覆盖层（DKTabIconOverlay）
+// 不参与判定，它的图标是模板图、圆角为 0，本来也不会被认成头像；
+// 这里仍显式跳过，避免将来改动后误伤。
+static void DKFriendAvatarApplyInView(UIView *view, BOOL hide) {
+    if (!view) return;
+    for (UIView *subview in view.subviews) {
+        // 自己的覆盖层在文件后面才定义，这里按类名跳过，避免误伤。
+        if ([NSStringFromClass(subview.class) isEqualToString:@"DKTabIconOverlay"]) continue;
+        if (DKFriendAvatarViewLooksLikeAvatar(subview)) {
+            NSNumber *original = objc_getAssociatedObject(subview, &kDKFriendAvatarOriginalHiddenKey);
+            if (hide) {
+                if (!original) {
+                    objc_setAssociatedObject(subview, &kDKFriendAvatarOriginalHiddenKey, @(subview.isHidden),
+                                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                }
+                if (!subview.isHidden) subview.hidden = YES;
+            } else if (original) {
+                subview.hidden = original.boolValue;
+                objc_setAssociatedObject(subview, &kDKFriendAvatarOriginalHiddenKey, nil,
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        }
+        DKFriendAvatarApplyInView(subview, hide);
+    }
+}
+
+static void DKFriendAvatarApply(UIView *button, BOOL hide) {
+    if (!button) return;
+    DKFriendAvatarApplyInView(button, hide);
 }
 
 NSString *DKTabBarCustomTitle(NSString *tabID) {
@@ -167,7 +230,17 @@ static void DKApplyIconOverlay(UIView *button) {
     if (![inner isKindOfClass:UIView.class]) inner = nil;
     NSString *tabID = DKTabBarButtonTabID(button);
     DKTabBarStyle style = DKTabBarCurrentStyle();
-    if (style == DKTabBarStyleDefault || !inner || !DKTabBarHasIcon(tabID)) {
+    // 隐藏底栏朋友头像：只对「朋友」tab 生效。开启时即使底栏样式是「默认」，
+    // 也强制给这一项画默认朋友图标（图标 + 文字，与首页 / 消息 / 我对齐），
+    // 而不是只把头像藏掉留一个空位。
+    BOOL isFriendTab = [tabID isEqualToString:@"homepage_familiar"];
+    BOOL hideFriendAvatar = isFriendTab && DKHideFriendTabAvatar();
+    DKTabBarStyle effectiveStyle = style;
+    if (hideFriendAvatar && style == DKTabBarStyleDefault) effectiveStyle = DKTabBarStyleIconText;
+    // 先同步头像视图的显隐：开启藏头像，关闭按接管前的原值还原。
+    // 头像视图可能在 innerView 之外，单靠下面的空 mask 藏不住，故单独处理。
+    if (isFriendTab) DKFriendAvatarApply(button, hideFriendAvatar);
+    if ((!hideFriendAvatar && style == DKTabBarStyleDefault) || !inner || !DKTabBarHasIcon(tabID)) {
         DKRemoveOverlay(button, inner);
         return;
     }
@@ -188,14 +261,15 @@ static void DKApplyIconOverlay(UIView *button) {
     }
     DKAppearanceSetMasked(inner, YES);
 
-    // 抖音隐藏文字视图（显示运营图、刷新动画等）时让位。
-    BOOL visible = !inner.isHidden && inner.alpha > 0.01;
+    // 抖音隐藏文字视图（显示运营图、刷新动画等）时让位；但藏头像这一项例外：
+    // 头像模式下 inner 本来就可能被抖音藏掉，此时覆盖层必须照常显示，否则只剩空位。
+    BOOL visible = hideFriendAvatar || (!inner.isHidden && inner.alpha > 0.01);
     if (overlay.isHidden == visible) overlay.hidden = !visible;
 
     UILabel *source = DKAppearanceValue(inner, @"label");
     UIColor *color = DKInnerTitleColor(inner) ?: UIColor.whiteColor;
     BOOL selected = [DKAppearanceValue(button, @"status") longLongValue] == kDKSelectedStatus;
-    BOOL withText = style == DKTabBarStyleIconText;
+    BOOL withText = effectiveStyle == DKTabBarStyleIconText;
 
     CGRect bounds = button.bounds;
     DKSetFrame(overlay, bounds);
@@ -211,6 +285,9 @@ static void DKApplyIconOverlay(UIView *button) {
     overlay.titleLabel.hidden = !withText;
     if (withText) {
         NSString *title = [source isKindOfClass:UILabel.class] ? source.text : nil;
+        // 头像模式下抖音不写「朋友」文字，label 可能为空，兜底写死「朋友」；
+        // 用户在「修改底栏文字」里改过则以自定义文字为准。
+        if (title.length == 0) title = DKTabBarCustomTitle(tabID) ?: @"朋友";
         if (![overlay.titleLabel.text isEqualToString:title]) overlay.titleLabel.text = title;
         if (![overlay.titleLabel.textColor isEqual:color]) overlay.titleLabel.textColor = color;
         DKSetFrame(overlay.titleLabel, CGRectMake(0, top + side + kDKIconTextGap, CGRectGetWidth(bounds), kDKIconTextLineHeight));
@@ -343,8 +420,8 @@ NSString *DKTabBarAppearanceStatus(void) {
     });
     NSMutableString *out = [NSMutableString string];
     NSInteger plusSetting = DKPrefInteger(DKKeyPlusStyle);
-    [out appendFormat:@"底栏样式 = %@ · 拍摄按钮 = %@（设置 %ld）\n", styles[DKTabBarCurrentStyle()],
-     plusStyles[DKPlusCurrentStyle()], (long)plusSetting];
+    [out appendFormat:@"底栏样式 = %@ · 拍摄按钮 = %@（设置 %ld） · 朋友头像 = %@\n", styles[DKTabBarCurrentStyle()],
+     plusStyles[DKPlusCurrentStyle()], (long)plusSetting, DKHideFriendTabAvatar() ? @"隐藏" : @"显示"];
     AWENormalModeTabBar *bar = gAppearanceBar;
     for (id button in DKAppearanceValue(bar, @"tabBarButtons")) {
         UIView *inner = DKAppearanceValue(button, @"innerView");

@@ -33,6 +33,15 @@ static void DKRegisterTitle(NSString *key, NSString *name) {
             @"悬浮玻璃底栏与抖音原生底栏都生效。");
     });
 
+    DKSettingsRegister(DKKeyHideFriendTabAvatar, ^AWESettingItemModel *{
+        AWESettingItemModel *item = DKMakeSwitch(DKKeyHideFriendTabAvatar, @"隐藏底栏朋友头像",
+            @"开启后底栏「朋友」不再显示好友圆形头像，恢复默认的朋友图标和「朋友」文字；关闭为抖音原样。");
+        DKSettingsOnChange(item, ^{ DKTabBarAppearanceRefresh(); });
+        return DKSettingsWithInfo(item,
+            @"抖音会在底栏「朋友」位置放一张好友头像（替代默认图标与文字）。开启本项后只对这一项生效："
+            @"头像藏掉，画回默认朋友图标；其他底栏项目不受影响。原生底栏生效，悬浮玻璃底栏本来就不显示头像。");
+    });
+
     DKSettingsRegister(DKKeyPlusStyle, ^AWESettingItemModel *{
         AWESettingItemModel *item = DKMakeChoiceConfirm(DKKeyPlusStyle, @"拍摄按钮",
             @[ @"默认", @"新图标", @"新双色图标", @"自定义图片" ],

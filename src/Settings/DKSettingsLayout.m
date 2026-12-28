@@ -258,6 +258,7 @@ static NSArray<DKSettingsSection *> *DKBuildMain(void) {
         DKSection(@"底栏图标", @[
             DKRow(DKKeyBottomBar, @"ic_module_outlined_20"),
             DKRow(DKKeyTabBarStyle, @"ic_module_outlined_20"),
+            DKRow(DKKeyHideFriendTabAvatar, @"ic_module_outlined_20"),
             DKRow(DKKeyPlusStyle, @"ic_cameralogo_outlined_20"),
             DKRow(DKKeyPlusIcon, @"ic_pensketch_outlined_20"),
             DKPage(@"修改底栏文字", @"ic_text_outlined_20", @[
@@ -767,6 +768,7 @@ NSArray<DKSettingsBlocker *> *DKSettingsLayoutBlockers(NSString *key) {
             DKKeyPlusIcon: @[ DKBlockNotEqual(DKKeyPlusStyle, 3, @"需先在「拍摄按钮」中选择「自定义图片」"),
                               DKBlockOn(DKKeyHidePlusButton, removedPlus) ],
             DKKeyGlassTabBarPlusSize: @[ DKBlockOn(DKKeyHidePlusButton, removedPlus) ],
+            DKKeyHideFriendTabAvatar: @[ DKBlockOn([DKKeyBottomBarHidePrefix stringByAppendingString:@"homepage_familiar"], @"该项已在「移除底栏项目」中移除") ],
             DKKeyTabTitleHome: DKTitleBlockers(nil),
             DKKeyTabTitleFriends: DKTitleBlockers([DKKeyBottomBarHidePrefix stringByAppendingString:@"homepage_familiar"]),
             DKKeyTabTitleMall: DKTitleBlockers([DKKeyBottomBarHidePrefix stringByAppendingString:@"homepage_mall"]),
